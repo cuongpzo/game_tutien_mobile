@@ -1,0 +1,21 @@
+# KHÔNG BAO GIỜ đưa khóa ký app & mật khẩu lên GitHub
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Máy cục bộ / build
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+dist/
+ios/build/
+ios/DerivedData/
+ios/**/xcuserdata/
+.DS_Store
+__pycache__/

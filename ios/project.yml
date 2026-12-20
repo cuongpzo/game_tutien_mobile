@@ -1,0 +1,22 @@
+# Dự phòng: nếu Xcode báo lỗi file project, cài XcodeGen (brew install xcodegen) rồi chạy `xcodegen` trong thư mục này
+name: VanDao
+options:
+  bundleIdPrefix: com.vandao
+  deploymentTarget:
+    iOS: "14.0"
+targets:
+  VanDao:
+    type: application
+    platform: iOS
+    sources: [VanDao]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vandao.truongsinh
+        INFOPLIST_FILE: VanDao/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
