@@ -19,7 +19,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # Máy ubuntu-latest của GitHub đã có sẵn Android SDK (ANDROID_HOME)
+      - name: Kiểm tra Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME"
 
       # Nếu đã lưu khóa ký trong GitHub Secrets thì build bản release đã ký đúng khóa của bạn
       - name: Khôi phục khóa ký từ Secrets
