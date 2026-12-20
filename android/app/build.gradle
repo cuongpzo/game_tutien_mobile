@@ -15,8 +15,9 @@ android {
         applicationId 'com.vandao.truongsinh'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        // GitHub Actions truyền -PvCode=... -PvName=... ; build tay dùng giá trị mặc định
+        versionCode((project.findProperty('vCode') ?: '1') as int)
+        versionName((project.findProperty('vName') ?: '1.0.0') as String)
         // Địa chỉ game — đổi ở đây nếu tên miền thay đổi
         buildConfigField 'String', 'GAME_URL', '"https://chinhdopri.2bd.net/tutien/"'
         buildConfigField 'String', 'GAME_HOST', '"chinhdopri.2bd.net"'

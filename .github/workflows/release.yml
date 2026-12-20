@@ -1,0 +1,151 @@
+name: Build & Release (APK + IPA)
+
+# Tự động: mỗi lần đẩy code app lên main → build APK + IPA → tạo GitHub Release v<VERSION>.<số lần chạy>
+# Đẩy tag dạng v1.2.3 → Release đúng tên tag đó. Hoặc bấm "Run workflow" trong tab Actions.
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths: [ 'android/**', 'ios/**', 'VERSION', '.github/workflows/release.yml' ]
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 'Ghi chú phát hành (không bắt buộc)'
+        required: false
+        default: ''
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      code: ${{ steps.v.outputs.code }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            NAME="${GITHUB_REF_NAME#v}"
+          else
+            BASE="$(tr -d ' \r\n' < VERSION)"
+            NAME="${BASE}.${GITHUB_RUN_NUMBER}"
+          fi
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NAME"  >> "$GITHUB_OUTPUT"
+          echo "Phiên bản: $NAME (build $CODE)"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Khôi phục khóa ký từ Secrets
+        if: env.HAS_KS == 'true'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        working-directory: android
+        run: |
+          mkdir -p keystore
+          echo "$KS_B64" | base64 -d > keystore/vandao-release.jks
+          printf 'storeFile=keystore/vandao-release.jks\nstorePassword=%s\nkeyAlias=vandao\nkeyPassword=%s\n' "$KS_PASS" "$KS_PASS" > keystore.properties
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          V="-PvCode=${{ needs.version.outputs.code }} -PvName=${{ needs.version.outputs.name }}"
+          if [ -f keystore.properties ]; then
+            ./gradlew assembleRelease --no-daemon $V
+            cp app/build/outputs/apk/release/app-release.apk "../VanDaoTruongSinh-${{ needs.version.outputs.name }}.apk"
+          else
+            echo "::warning::Chưa có Secrets ANDROID_KEYSTORE_BASE64/PASSWORD → APK ký bằng khóa debug tạm (không cập nhật đè được lên bản ký chính thức)"
+            ./gradlew assembleDebug --no-daemon $V
+            cp app/build/outputs/apk/debug/app-debug.apk "../VanDaoTruongSinh-${{ needs.version.outputs.name }}-debug.apk"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: VanDaoTruongSinh-*.apk
+
+  ios:
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+
+      # Không ký: cài lên iPhone bằng Sideloadly / AltStore (Apple ID) hoặc ký lại bằng tài khoản Apple Developer
+      - name: Build (không ký)
+        working-directory: ios
+        run: |
+          xcodebuild -project VanDao.xcodeproj -scheme VanDao -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=${{ needs.version.outputs.name }} \
+            CURRENT_PROJECT_VERSION=${{ needs.version.outputs.code }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Đóng gói .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/VanDao.app Payload/
+          zip -qry "../VanDaoTruongSinh-${{ needs.version.outputs.name }}-unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: VanDaoTruongSinh-*.ipa
+
+  release:
+    needs: [ version, android, ios ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Tạo GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+          NAME: ${{ needs.version.outputs.name }}
+          EXTRA: ${{ github.event.inputs.notes }}
+        run: |
+          ls -la out
+          {
+            echo "## Vấn Đạo Trường Sinh $NAME"
+            echo
+            if [ -n "$EXTRA" ]; then echo "$EXTRA"; echo; fi
+            echo '**Android** — tải file `.apk`, mở trên điện thoại và cho phép "Cài ứng dụng không rõ nguồn gốc".'
+            echo
+            echo '**iPhone / iPad** — file `.ipa` chưa ký: dùng **Sideloadly** hoặc **AltStore** trên máy tính (đăng nhập Apple ID) để ký & cài. Với Apple ID miễn phí, app cần cài lại sau 7 ngày.'
+            echo
+            echo "Commit: ${GITHUB_SHA::7}"
+          } > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Vấn Đạo Trường Sinh $NAME" --notes-file notes.md --latest
+          fi

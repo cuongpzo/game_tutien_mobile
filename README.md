@@ -19,15 +19,22 @@ Tính năng chung:
 
 ---
 
-## Build bằng GitHub Actions (không cần máy Mac)
+## Tự động Build & Release trên GitHub (không cần máy Mac)
 
-Mỗi lần đẩy code lên nhánh `main` (hoặc vào tab **Actions → chọn workflow → Run workflow**):
+Workflow `.github/workflows/release.yml` build **APK (Android)** + **IPA (iOS, trên máy macOS của GitHub)** rồi tự tạo một **GitHub Release** đính kèm cả 2 file. Chạy khi:
 
-- **Android APK** (`.github/workflows/android.yml`) → tải ở mục *Artifacts* của lần chạy: `VanDaoTruongSinh-android`.
-- **iOS IPA** (`.github/workflows/ios.yml`, chạy trên máy macOS của GitHub) → *Artifacts*: `VanDaoTruongSinh-ios` chứa `VanDaoTruongSinh-unsigned.ipa`.
+| Cách | Tên Release |
+|---|---|
+| Đẩy code app (`android/`, `ios/`, `VERSION`) lên `main` | `v<VERSION>.<số lần chạy>`, vd `v1.0.7` |
+| Đẩy tag: `git tag v1.2.0` → `git push origin v1.2.0` | `v1.2.0` |
+| Tab **Actions → Build & Release → Run workflow** (có ô ghi chú phát hành) | `v<VERSION>.<số lần chạy>` |
+
+- Muốn lên "1.1.x": sửa file `VERSION` thành `1.1` rồi đẩy lên.
+- `versionCode` Android / số build iOS = `100 + số lần chạy`, luôn tăng nên cài đè được bản cũ.
+- Tải về: trang repo → **Releases** (cột phải).
 
 ### Ký APK Android trên GitHub (khuyến nghị)
-Không có khóa ký, workflow build bản **debug**. Để GitHub build bản release ký đúng khóa (cập nhật đè được lên bản đã cài):
+Không có khóa ký, workflow vẫn phát hành nhưng APK ký bằng khóa **debug tạm** (tên file có đuôi `-debug`, mỗi lần chạy một khóa khác nên **không cài đè được**). Để GitHub build bản release ký đúng khóa (cập nhật đè được lên bản đã cài):
 1. Trên máy Windows: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("android\keystore\vandao-release.jks")) | Set-Clipboard`
 2. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
    - `ANDROID_KEYSTORE_BASE64` = nội dung vừa copy
